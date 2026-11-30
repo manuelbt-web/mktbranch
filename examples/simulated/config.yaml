@@ -1,5 +1,5 @@
 # mktbranch example: 40 simulated genes (simulate_example.py). Paths are relative to this file.
-#   mktbranch run examples/config.yaml
+#   mktbranch run examples/simulated/config.yaml
 output_dir: results
 sfs_mode: folded        # PnNeutral used by the impMKT: folded (default) or unfolded
 n_bootstrap: 200        # bootstrap replicates for the NI_TG / alpha_TG confidence interval

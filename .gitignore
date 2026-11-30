@@ -6,4 +6,7 @@ build/
 dist/
 .venv/
 .pytest_cache/
-examples/results/
+# example outputs: only the tables and PNG figures of the speltoides example are versioned
+examples/simulated/results/
+examples/speltoides/results/run_manifest.json
+examples/speltoides/results/figures/*.pdf

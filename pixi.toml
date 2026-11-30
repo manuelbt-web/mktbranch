@@ -17,4 +17,5 @@ mktbranch = { path = ".", editable = true }
 
 [tasks]
 test = "pytest -q tests"
-example = "mktbranch run examples/config.yaml"
+example = "mktbranch run examples/speltoides/config.yaml"
+example-simulated = "mktbranch run examples/simulated/config.yaml"

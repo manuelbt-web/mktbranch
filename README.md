@@ -20,7 +20,7 @@ git clone https://github.com/manuelbt-web/mktbranch.git
 cd mktbranch
 pixi install
 pixi run test        # unit tests
-pixi run example     # example run (40 simulated genes), results in examples/results/
+pixi run example     # example on 25 real Ae. speltoides genes, results in examples/speltoides/results/
 ```
 
 With pip (Python ≥ 3.10):
@@ -40,11 +40,17 @@ mktbranch figures config.yaml    # redraw the figures from existing tables
 
 ## Example
 
-`examples/data/` holds 40 simulated genes (`examples/simulate_example.py`, fixed seed): 10 focal
-alleles, one outgroup-1 and one outgroup-2 sequence per gene. Genes `gene_01`–`gene_08` carry an excess
-of non-synonymous substitutions on the focal branch. The example run
-(`mktbranch run examples/config.yaml`) finds 5 of them with the branch-specific test and 1 with the
-two-species test, whose divergence also includes the substitutions of the outgroup-1 branch.
+`examples/speltoides/` is a complete example on real data: 25 genes of the wild wheat relative
+*Aegilops speltoides*, with *Ae. mutica* as outgroup 1 and *Ae. tauschii* as outgroup 2, a commented
+configuration and the results already computed (tables and figures). Start there to see what the
+input files, the configuration and the outputs look like:
+
+```bash
+mktbranch run examples/speltoides/config.yaml
+```
+
+`examples/simulated/` holds 40 simulated genes with known positive selection on the focal branch.
+See [`examples/README.md`](examples/README.md) for both examples and how to read the results.
 
 ## Input
 

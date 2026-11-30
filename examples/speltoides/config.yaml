@@ -1,0 +1,34 @@
+# mktbranch example on real data: 25 genes of Aegilops speltoides (wild wheat relative).
+# Run from the repository root:   mktbranch run examples/speltoides/config.yaml
+# Paths are relative to this file.
+
+output_dir: results          # tables and figures are written to examples/speltoides/results/
+sfs_mode: folded             # frequency spectrum used by the impMKT correction: folded or unfolded
+n_bootstrap: 1000            # bootstrap replicates for the confidence interval of alpha_TG / NI_TG
+figures: true                # draw the figures after the tables
+
+filters:                     # default values (see the README of the repository)
+  max_missing_seq: 0.5       # remove a focal allele with more than 50 % missing characters
+  max_missing_site: 0.30     # skip a codon where more than 30 % of the focal alleles are missing
+  min_called_alleles: 2      # at least 2 focal alleles called at a codon
+  tolerance_zone: 20         # a stop codon within 20 codons of a sequence end is read as missing data
+  freq_cutoff: 0.15          # impMKT: polymorphisms below 15 % are corrected for slightly deleterious variants
+  poly_count: dnds           # polymorphism counting rule (dNdSpiNpiS / Bio++)
+  biallelic_only: true       # skip codons with a tri- or quadri-allelic position
+  seed: 42
+
+species:
+  speltoides:                          # name used in the output files (genes_speltoides.tsv, ...)
+    label: Ae. speltoides              # name shown on the figures
+    alignments: alignments             # folder with one FASTA file per gene (a .tar.gz archive also works)
+    # Each FASTA file contains:
+    #   >EVM0057355.1|sp|Tr156_..._reads|Allele_1|CDS   focal alleles (all sequences not listed below)
+    #   >Aegilops_mutica|Ammut_...                       outgroup 1
+    #   >Aegilops_tauschii|transcript_...                outgroup 2
+    #   >Aegilops_speltoides|EVM0057355.1                reference sequence of the focal species (ignored)
+    # A sequence is matched when its header starts with NAME followed by the separator "|".
+    outgroup1: Aegilops_mutica         # sister species: two-species test, and branch-specific test
+    outgroup2: Aegilops_tauschii       # second outgroup: polarizes the differences (branch-specific test)
+    ignore: [Aegilops_speltoides]      # not a population sample: not used
+    separator: "|"
+    gene_id: header                    # gene name = first field of the first allele header (EVM0057355.1)
