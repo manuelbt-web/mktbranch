@@ -1,0 +1,32 @@
+[project]
+name = "mktbranch"
+version = "0.1.0"
+description = "Two-species and branch-specific McDonald-Kreitman tests (MKT and impMKT) on codon alignments"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Manuel Barrientos Tecun"}]
+keywords = ["McDonald-Kreitman test", "positive selection", "population genetics", "impMKT", "polymorphism", "divergence"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = ["numpy", "scipy", "pyyaml", "pandas", "matplotlib"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/manuelbt-web/mktbranch"
+
+[project.scripts]
+mktbranch = "mktbranch.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

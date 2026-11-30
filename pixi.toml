@@ -1,0 +1,20 @@
+[workspace]
+name = "mktbranch"
+channels = ["conda-forge"]
+platforms = ["linux-64", "osx-64", "osx-arm64", "win-64"]
+
+[dependencies]
+python = "3.11.*"
+numpy = "*"
+scipy = "*"
+pyyaml = "*"
+pandas = "*"
+matplotlib = "*"
+pytest = "*"
+
+[pypi-dependencies]
+mktbranch = { path = ".", editable = true }
+
+[tasks]
+test = "pytest -q tests"
+example = "mktbranch run examples/config.yaml"

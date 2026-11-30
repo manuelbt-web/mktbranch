@@ -1,0 +1,23 @@
+# mktbranch example: 40 simulated genes (simulate_example.py). Paths are relative to this file.
+#   mktbranch run examples/config.yaml
+output_dir: results
+sfs_mode: folded        # PnNeutral used by the impMKT: folded (default) or unfolded
+n_bootstrap: 200        # bootstrap replicates for the NI_TG / alpha_TG confidence interval
+figures: true
+filters:                # defaults shown; see README
+  max_missing_seq: 0.5
+  max_missing_site: 0.30
+  min_called_alleles: 2
+  tolerance_zone: 20
+  freq_cutoff: 0.15
+  poly_count: dnds
+  biallelic_only: true
+  seed: 42
+species:
+  focal:
+    label: Focal species
+    alignments: data            # directory of *.fasta (or a .tar.gz archive)
+    outgroup1: Outgroup1        # headers start with "Outgroup1|"
+    outgroup2: Outgroup2        # needed for the branch-specific test
+    separator: "|"
+    gene_id: filename           # gene_01, gene_02, ...
