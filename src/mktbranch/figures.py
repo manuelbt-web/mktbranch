@@ -48,8 +48,19 @@ def _genes(res):
     return pd.concat(frames, ignore_index=True)
 
 
-def _legend_below(fig, handles, labels, ncol=3, y=-0.02):
-    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, y), ncol=ncol, frameon=False, fontsize=9)
+def _legend_below(fig, handles, labels, ncol=3, x=None):
+    """Figure legend placed below everything drawn in the axes (tick labels and axis titles included),
+    centred on the panels. Call it after the layout is final (after tight_layout)."""
+    fig.canvas.draw()
+    inv = fig.transFigure.inverted()
+    boxes = [ax.get_tightbbox(fig.canvas.get_renderer()).transformed(inv) for ax in fig.axes if ax.get_visible()]
+    if boxes:
+        y_below = min(b.y0 for b in boxes) - 0.01
+        x_mid = (min(b.x0 for b in boxes) + max(b.x1 for b in boxes)) / 2
+    else:
+        y_below, x_mid = 0.0, 0.5
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(x_mid if x is None else x, y_below),
+               ncol=ncol, frameon=False, fontsize=9)
 
 
 def _panels(n, w=3.4, h=4.2, sharey=False):
@@ -93,7 +104,7 @@ def branch_decomposition(res, out):
     ax.set_title("Branch of origin of the two-species divergence (each difference assigned with outgroup 2)\n"
                  "Genes aligned with both outgroups (three-species alignments)", loc="left", fontsize=11)
     h, lab = ax.get_legend_handles_labels()
-    _legend_below(fig, h, lab, ncol=3, y=0.0 - 0.02)
+    _legend_below(fig, h, lab, ncol=3)
     _save(fig, out, "branch_decomposition")
 
 
@@ -137,7 +148,7 @@ def candidates(sm, out):
         ax.set_title(species_label(sp), fontstyle="italic")
     axes[0].set_ylabel("Candidate genes (DoS > 0)")
     h, lab = axes[0].get_legend_handles_labels()
-    _legend_below(fig, h, lab, ncol=3, y=-0.30)
+    _legend_below(fig, h, lab, ncol=3)
     fig.suptitle("Candidate genes per test and p-value correction", x=0.01, y=1.04, ha="left")
     _save(fig, out, "candidates")
 
@@ -156,7 +167,7 @@ def ratios(sm, out):
         ax.set_xticks(range(len(species)), [species_label(s) for s in species], fontstyle="italic", rotation=30, ha="right")
         ax.set_title(f"{ratio} (sums over genes)")
     h, lab = axes[0].get_legend_handles_labels()
-    _legend_below(fig, h, lab, ncol=2, y=-0.08)
+    _legend_below(fig, h, lab, ncol=2)
     _save(fig, out, "ratios")
 
 
@@ -185,7 +196,7 @@ def alpha_ni_tg(sm, out):
         ax.set_xlabel(xlab)
     axes[1].set_yticklabels([])
     h, lab = axes[0].get_legend_handles_labels()
-    _legend_below(fig, h, lab, ncol=4, y=-0.02)
+    _legend_below(fig, h, lab, ncol=4)
     fig.suptitle("Weighted estimators over all genes (Stoletzki & Eyre-Walker 2011), 95 % bootstrap CI",
                  x=0.01, y=1.04, ha="left")
     _save(fig, out, "alpha_NI_TG")
@@ -214,10 +225,10 @@ def volcano(g, out, tests):
                 ax.set_ylabel(f"{species_label(sp)}\n−log10(p)", fontsize=9)
             if i == len(species) - 1:
                 ax.set_xlabel("−log10(NI)  (> 0: excess of\nnon-synonymous divergence)", fontsize=8)
-    h, lab = axes[0][0].get_legend_handles_labels()
-    _legend_below(fig, h, lab, ncol=3, y=0.0)
     fig.suptitle("Volcano plots of the tested genes (genes with NI > 0)", x=0.01, y=1.04, ha="left")
     fig.tight_layout(rect=(0, 0.03, 1, 0.97))
+    h, lab = axes[0][0].get_legend_handles_labels()
+    _legend_below(fig, h, lab, ncol=3)
     _save(fig, out, "volcano")
 
 
@@ -245,7 +256,7 @@ def alpha_by_frequency(res, sm, out, n_bins=5):
         ax.set_xlabel("Minor-allele frequency class")
     axes[0].set_ylabel("α(x) = 1 − (Ds/Dn)·(Pn(x)/Ps(x))")
     h, lab = axes[0].get_legend_handles_labels()
-    _legend_below(fig, h, lab, ncol=2, y=-0.05)
+    _legend_below(fig, h, lab, ncol=2)
     fig.suptitle("α by polymorphism-frequency class (pooled over genes; folded spectrum)", x=0.01, y=1.04, ha="left")
     _save(fig, out, "alpha_by_frequency")
 
@@ -400,7 +411,7 @@ def branch_by_upset(g, out, res, d_all, d, sps, t, plab, name):
                       "(number at right: Dn + Ds of the two-species test, summed over the group)", fontsize=8)
     ax_dot.axhline(0.5, color="black", lw=0.8)
     h, lab = axes[0].get_legend_handles_labels()
-    fig.legend(h, lab, loc="upper center", bbox_to_anchor=(0.55, 0.0), ncol=3, frameon=False, fontsize=9)
+    _legend_below(fig, h, lab, ncol=3)
     fig.suptitle(f"{t} candidates ({plab}): on which branch did the two-species differences occur?\n"
                  "Rows = UpSet intersections (filled dots: sets where the ortholog pair is a candidate); "
                  "first row = all tested pairs", x=0.01, y=0.99 + 0.6 / n, ha="left", fontsize=10)
