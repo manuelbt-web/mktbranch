@@ -9,6 +9,10 @@ Pipeline for one gene:
   5. two-species divergence against outgroup 1 (dNdSpiNpiS rule, corrected);
   6. branch-specific divergence on the focal branch (ancestral base = base shared by at least
      two of focal, outgroup 1 and outgroup 2), when outgroup 2 is given.
+
+Paired mode (optional, see pairing.py): outgroup 1 is the population sample of another species
+instead of its reference sequence; codons must pass the filters in both species and positions
+polymorphic in either species are excluded from the divergence (steps 5 and 6).
 """
 import random
 import re
@@ -30,6 +34,8 @@ COUNTERS = ["n_alleles_kept", "n_codons", "n_codons_masked", "n_codons_used", "n
             "n_poly_codons_excluded", "Dn_2sp", "Ds_2sp", "Dn_BS", "Ds_BS",
             "n_unpolarized_positions", "n_codons_ancestor_stop",
             "decomp_focal_N", "decomp_focal_S", "decomp_out1_N", "decomp_out1_S", "decomp_unpol"]
+# written only in paired mode (outgroup 1 = sample of another species, see process_gene)
+PAIRED_COUNTERS = ["n_codons_masked_paired", "n_poly_codons_excluded_paired", "n_positions_polymorphic_paired"]
 
 
 @dataclass
@@ -147,28 +153,54 @@ def sfs_entries(codons, ref, out1, out2):
     return entries
 
 
-def process_gene(alleles, out1, out2, flt, gene=""):
-    """alleles: list of (header, sequence); out1 / out2: sequences (out2 may be None).
-    Returns (per-gene counters, SFS entries)."""
-    r = Counter({k: 0 for k in COUNTERS})
-    r["status"] = "OK"
+def prepare_alleles(alleles, flt, gene=""):
+    """Steps 1-2 for the alleles of one species: drop alleles with too much missing data, optional
+    haploid down-sampling, stop codons -> NNN. Returns (sequences, n tolerated stops, n internal stops)."""
     kept = [(h, s) for h, s in alleles if sum(ch not in BASES for ch in s) / max(len(s), 1) <= flt.max_missing_seq]
     if flt.haploid:
         kept = downsample_haploid(kept, flt.seed, gene, flt.individual_pattern)
-    seqs = []
+    seqs, n_tol, n_int = [], 0, 0
     for _, s in kept:
         m, nt, ni = mask_stops(s, flt.tolerance_zone)
         seqs.append(m)
-        r["n_stops_tolerated"] += nt
-        r["n_stops_internal_alleles"] += ni
+        n_tol += nt
+        n_int += ni
+    return seqs, n_tol, n_int
+
+
+def codon_sample(seqs, k, flt):
+    """Called codons of a sample at codon k, or None if the codon fails the missing-data filters."""
+    called = [s[3*k:3*k+3] for s in seqs if is_clean(s[3*k:3*k+3])]
+    if len(called) < flt.min_called_alleles or (len(seqs) - len(called)) > flt.max_missing_site * len(seqs):
+        return None
+    return called
+
+
+def process_gene(alleles, out1, out2, flt, gene="", pop1=None, flt1=None):
+    """alleles: list of (header, sequence); out1 / out2: sequences (out2 may be None).
+    pop1 (optional, paired mode): the prepared allele sequences of the outgroup-1 species, on the
+    columns of this alignment (see pairing.py), with flt1 its filters. Outgroup 1 is then the sample
+    of that species instead of its reference sequence out1: a codon is used only if it passes the
+    filters in both species, and positions polymorphic in either species are excluded from the
+    divergence (two-species and branch-specific), so that the fixed differences are differences
+    between the two samples.
+    Returns (per-gene counters, SFS entries)."""
+    r = Counter({k: 0 for k in COUNTERS})
+    r["status"] = "OK"
+    paired = pop1 is not None
+    if paired:
+        for k in PAIRED_COUNTERS:
+            r[k] = 0
+    seqs, r["n_stops_tolerated"], r["n_stops_internal_alleles"] = prepare_alleles(alleles, flt, gene)
     outs = []
-    for o in (out1, out2):
+    for i, o in enumerate((out1, out2)):
         if o is None:
             outs.append(None)
             continue
         m, nt, ni = mask_stops(o, flt.tolerance_zone)
-        r["n_stops_tolerated"] += nt
-        r["n_stops_internal_outgroups"] += ni
+        if not (paired and i == 0):  # paired mode: the reference of outgroup 1 is not used
+            r["n_stops_tolerated"] += nt
+            r["n_stops_internal_outgroups"] += ni
         outs.append(m)
     r["n_alleles_kept"] = len(seqs)
     if r["n_stops_internal_outgroups"] and not flt.allow_internal_bc:
@@ -176,6 +208,9 @@ def process_gene(alleles, out1, out2, flt, gene=""):
         return dict(r), []
     if len(seqs) < max(2, flt.min_called_alleles):
         r["status"] = "rejected: fewer than 2 usable focal alleles"
+        return dict(r), []
+    if paired and len(pop1) < max(2, flt1.min_called_alleles):
+        r["status"] = "rejected: fewer than 2 usable alleles in the paired species"
         return dict(r), []
     o1, o2 = outs
     n_all = len(seqs)
@@ -185,11 +220,23 @@ def process_gene(alleles, out1, out2, flt, gene=""):
         b = o1[3*k:3*k+3]
         o = o2[3*k:3*k+3] if o2 is not None else None
         called = [s[3*k:3*k+3] for s in seqs if is_clean(s[3*k:3*k+3])]
-        if (not is_clean(b) or (o is not None and not is_clean(o))
+        if (((not paired) and not is_clean(b)) or (o is not None and not is_clean(o))
                 or len(called) < flt.min_called_alleles
                 or (n_all - len(called)) > flt.max_missing_site * n_all):
             r["n_codons_masked"] += 1
             continue
+        poly1 = []
+        if paired:  # outgroup 1 = sample of the paired species; the codon must pass its filters too
+            called1 = codon_sample(pop1, k, flt1)
+            if called1 is None:
+                r["n_codons_masked_paired"] += 1
+                continue
+            n_bases1 = [len({c[p] for c in called1}) for p in range(3)]
+            if flt1.biallelic_only and any(n > 2 for n in n_bases1):
+                r["n_poly_codons_excluded_paired"] += 1
+                continue
+            poly1 = [p for p in range(3) if n_bases1[p] > 1]
+            b = consensus(called1)
         a = consensus(called)
         n_bases = [len({c[p] for c in called}) for p in range(3)]
         poly = [p for p in range(3) if n_bases[p] > 1]
@@ -204,6 +251,9 @@ def process_gene(alleles, out1, out2, flt, gene=""):
                 r["n_poly_codons_excluded"] += 1
                 continue
         r["n_codons_used"] += 1
+        if paired:
+            r["n_positions_polymorphic_paired"] += sum(1 for p in poly1 if p not in poly)
+        excl = set(poly) | set(poly1)  # positions excluded from the divergence
         if poly:
             if flt.poly_count == "position":
                 for p in poly:
@@ -217,14 +267,14 @@ def process_gene(alleles, out1, out2, flt, gene=""):
             sfs += sfs_entries(called, a, b, o)
 
         # ---- two-species divergence vs outgroup 1 (dNdSpiNpiS rule, corrected) ----
-        t = "".join(a[p] if p in poly else b[p] for p in range(3))  # fixed differences only
+        t = "".join(a[p] if p in excl else b[p] for p in range(3))  # fixed differences only
         if t != a and not is_stop(t):
             n, s = classify_change(t, a)
             r["Dn_2sp"] += n
             r["Ds_2sp"] += s
             if o is not None:  # branch of origin of each two-species difference (outgroup 2 decides)
                 for p in range(3):
-                    if p in poly or a[p] == b[p]:
+                    if p in excl or a[p] == b[p]:
                         continue
                     if o[p] not in (a[p], b[p]):
                         r["decomp_unpol"] += 1
@@ -236,7 +286,7 @@ def process_gene(alleles, out1, out2, flt, gene=""):
         if o is not None:
             x = list(a)
             for p in range(3):
-                if p in poly:
+                if p in excl:
                     continue
                 trio = (a[p], b[p], o[p])
                 shared = [z for z in set(trio) if trio.count(z) >= 2]

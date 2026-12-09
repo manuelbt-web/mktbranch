@@ -9,6 +9,8 @@ alignments, in two flavours:
 | **Branch-specific** (`*_BS`) | Substitutions on the focal branch only, polarized with a second outgroup | focal alleles + outgroup 1 + outgroup 2 |
 
 Polymorphism (P) and divergence (D) are counted on **the same codons** with the same filters.
+When two analysed species are each other's outgroup, a paired mode compares the two population
+samples, so that both species count the same fixed differences (see *Paired mode* below).
 Tables and figures are produced in Python; no external program is needed.
 
 ## Install
@@ -26,7 +28,7 @@ pixi run example     # example on 25 real Ae. speltoides genes, results in examp
 With pip (Python ≥ 3.10):
 
 ```bash
-pip install git+https://github.com/manuelbt-web/mktbranch.git@v0.1.0
+pip install git+https://github.com/manuelbt-web/mktbranch.git@v0.2.0
 # or, from a clone:  pip install ".[test]"  then  pytest tests
 ```
 
@@ -116,6 +118,45 @@ excluded from polymorphism by the counting rule is also excluded from divergence
   Positions with three different bases cannot be polarized and are reported
   (`n_unpolarized_positions`). This parsimony rule assumes at most one change per position on the
   three branches; multiple hits at the same position are not corrected.
+
+**Paired mode: both species have polymorphism data** (`paired_with`, version ≥ 0.2.0)
+
+When two species of the configuration are each other's outgroup 1, the reference sequence of the
+outgroup is a single individual: positions polymorphic in the outgroup species, and alleles of the
+reference absent from its sample, are counted as fixed differences, and the two tests do not count
+the same differences. With `paired_with`, outgroup 1 is the population sample of the other species:
+
+- a codon is used (for P and D) only if it passes the filters in **both** species;
+- outgroup 1 is the consensus of the other species' sample, and positions polymorphic in **either**
+  species are excluded from the divergence (two-species and branch-specific tests);
+- the two species therefore count exactly the same fixed differences (differences between the two samples).
+
+```yaml
+species:
+  sp_A:
+    alignments: data/sp_A.tar.gz
+    outgroup1: Species_B          # reference of B: not used in paired mode (except to pair the alignments)
+    outgroup2: Species_C
+    paired_with: sp_B             # outgroup 1 = the sample of sp_B (another species of this configuration)
+    pair_key: "(HOG\\d+)"         # regular expression giving the same key in the file names of both species
+    pair_min_mapped: 0.9          # optional (default 0.9): minimum fraction of codons matched between the alignments
+  sp_B:
+    alignments: data/sp_B.tar.gz
+    outgroup1: Species_A
+    outgroup2: Species_C
+    paired_with: sp_A
+    pair_key: "(HOG\\d+)"
+```
+
+The files of the two species are matched with `pair_key`. Their columns are matched with the
+sequences present in both files other than the focal alleles (for example the reference sequences of
+the species of the triplet): one to one when the columns are identical, otherwise by aligning these
+sequences. Genes without a matching file, or with less than `pair_min_mapped` of their codons matched,
+are rejected (`status`). Best practice is to align the alleles of the two species together, so that
+the columns are identical. `genes_<species>.tsv` reports the pairing (`paired_gene`, `paired_columns`,
+`paired_codons_projected`) and the codons or positions removed by it (`n_codons_masked_paired`,
+`n_poly_codons_excluded_paired`, `n_positions_polymorphic_paired`). Without `paired_with` the results are
+unchanged.
 
 **impMKT** (Murga-Moreno et al. 2022): slightly deleterious variants are removed with
 `deleterious = Pn(≤T) − [Pn(>T)/Ps(>T)] × Ps(≤T)` and `PnNeutral = Pn − deleterious`,

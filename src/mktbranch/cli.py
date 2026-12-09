@@ -17,6 +17,7 @@ import yaml
 from . import __version__
 from .codon import read_alignments
 from .core import POLY_RULES, Filters, impmkt_correction, process_gene
+from .pairing import load_population, paired_alleles
 from .stats import bh, bonferroni, gene_stats, tg
 
 TESTS = [  # name, divergence keys, polymorphism used for Pn
@@ -80,16 +81,40 @@ def write_tsv(path, rows):
             w.writerow({k: ("NA" if v is None else (f"{v:.6g}" if isinstance(v, float) else v)) for k, v in r.items()})
 
 
-def run_species(spname, sp, flt_base, out, sfs_mode, n_boot):
+def paired_population(spname, sp, flt_base, all_species):
+    """Paired mode (`paired_with`): prepared alleles of the outgroup-1 species and its filters."""
+    other_name = sp["paired_with"]
+    if not all_species or other_name not in all_species:
+        raise ValueError(f"[{spname}] paired_with: '{other_name}' is not a species of the configuration")
+    if not sp.get("pair_key"):
+        raise ValueError(f"[{spname}] paired_with needs pair_key (regular expression matching the two species' files)")
+    other = dict(all_species[other_name])
+    other.setdefault("pair_key", sp["pair_key"])
+    flt1 = Filters(**{**flt_base, **other.get("filters", {})})
+    pop = load_population(other, flt1, split_roles)
+    print(f"[{spname}] paired with {other_name}: {len(pop)} alignments of {other_name} read")
+    return pop, flt1
+
+
+def run_species(spname, sp, flt_base, out, sfs_mode, n_boot, all_species=None):
     flt = Filters(**{**flt_base, **sp.get("filters", {})})
     genes, sfs_pool, decomp = [], {}, {}
+    pop = flt1 = None
+    if sp.get("paired_with"):
+        pop, flt1 = paired_population(spname, sp, flt_base, all_species)
     for fname, records in read_alignments(sp["alignments"]):
         try:
             gid, alleles, o1, o2 = split_roles(records, sp, fname)
         except ValueError as e:
             genes.append(dict(file=fname, status=f"skipped: {e}")); continue
-        r, sfs = process_gene(alleles, o1, o2, flt, gene=gid)
-        r = {"gene_id": gid, "file": fname, **r}
+        proj, info = None, {}
+        if pop is not None:
+            proj, info, err = paired_alleles(records, alleles, fname, pop, sp["pair_key"],
+                                             sp.get("pair_min_mapped", 0.9), sp.get("separator", "|"))
+            if err:
+                genes.append(dict(gene_id=gid, file=fname, status=err, **info)); continue
+        r, sfs = process_gene(alleles, o1, o2, flt, gene=gid, pop1=proj, flt1=flt1)
+        r = {"gene_id": gid, "file": fname, **r, **info}
         for mode in ("folded", "unfolded"):
             s = impmkt_correction(r.get("Pn", 0), sfs, flt.freq_cutoff, mode)
             r[f"PnNeutral_{mode}"] = s["PnNeutral"]; r[f"deleterious_{mode}"] = s["deleterious"]
@@ -157,10 +182,11 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     if a.command == "run":
         summary = []
-        for spname, sp in cfg["species"].items():
-            sp = dict(sp); sp["alignments"] = str((cfgp.parent / sp["alignments"]).resolve())
+        species = {n: {**s, "alignments": str((cfgp.parent / s["alignments"]).resolve())}
+                   for n, s in cfg["species"].items()}
+        for spname, sp in species.items():
             summary += run_species(spname, sp, cfg.get("filters", {}), out,
-                                   cfg.get("sfs_mode", "folded"), cfg.get("n_bootstrap", 1000))
+                                   cfg.get("sfs_mode", "folded"), cfg.get("n_bootstrap", 1000), species)
         write_tsv(out / "summary.tsv", summary)
         manifest = dict(tool="mktbranch", version=__version__, python=platform.python_version(),
                         date=datetime.now(timezone.utc).isoformat(), config=cfg,
