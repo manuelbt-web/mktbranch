@@ -200,7 +200,9 @@ def main(argv=None):
         orth = [orth] if isinstance(orth, dict) else orth
         orth = [dict(file=(cfgp.parent / o["file"]).resolve(), columns=o["columns"]) for o in orth]
         labels = {k: v.get("label", k) for k, v in cfg["species"].items()}
-        make_all(out, orth, labels)
+        paired = [frozenset((k, v["paired_with"])) for k, v in cfg["species"].items()
+                  if v.get("paired_with") and cfg["species"].get(v["paired_with"], {}).get("paired_with") == k]
+        make_all(out, orth, labels, paired)
 
 
 if __name__ == "__main__":

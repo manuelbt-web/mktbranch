@@ -28,7 +28,7 @@ pixi run example     # example on 25 real Ae. speltoides genes, results in examp
 With pip (Python ≥ 3.10):
 
 ```bash
-pip install git+https://github.com/manuelbt-web/mktbranch.git@v0.2.0
+pip install git+https://github.com/manuelbt-web/mktbranch.git@v0.2.1
 # or, from a clone:  pip install ".[test]"  then  pytest tests
 ```
 
@@ -177,8 +177,18 @@ over all genes, with a 95 % bootstrap confidence interval (genes resampled).
 | `branch_decomposition_<species>.tsv` | Two-species differences split into focal branch, outgroup-1 branch and unpolarizable |
 | `sfs_<species>.tsv` | Pooled site frequency spectrum |
 | `upset_*_pairs.tsv` | Ortholog pairs behind each UpSet plot (if `orthologs` is given) |
+| `upset_*_branch_decomposition.tsv` | For each row of the UpSet plot: number of pairs, tests in which they are candidates, and branch decomposition of the two-species differences, per species |
 | `run_manifest.json` | Tool version, Python version, date, configuration and SHA-256 of the input archives |
-| `figures/` | PDF and PNG: branch decomposition, DoS distributions, candidates, Dn/Ds and Pn/Ps, α_TG and NI_TG with CI, volcano plots, α by frequency class, UpSet plots |
+| `figures/` | PDF, PNG and SVG: branch decomposition, DoS distributions, candidates, Dn/Ds and Pn/Ps, α_TG and NI_TG with CI, volcano plots, α by frequency class, UpSet plots |
+
+**UpSet figures** (2sp = two-species test, 3sp = branch-specific test). `upset_*.pdf` shows the candidates of
+the four tests in the two species. `upset_*_branch_decomposition.pdf` adds, for each row, the branch on which the
+fixed differences counted by the two-species test occurred (panel B). When the two species are each other's
+`paired_with`, they count the same fixed differences, and panel B has one bar per row coloured by lineage: the
+whole bar is the two-species divergence (identical in the two species) and each coloured part is the
+branch-specific divergence of one species. Otherwise, panel B has one bar per species (focal / outgroup-1
+branch). The SVG files keep the text as text, so they can be edited (e.g. inserted in PowerPoint and converted
+to shapes). The figure can be redrawn from the tables with `mktbranch.figures.draw_upset`.
 
 ## Citation
 

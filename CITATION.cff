@@ -5,8 +5,8 @@ type: software
 authors:
   - family-names: "Barrientos Tecun"
     given-names: "Manuel"
-version: 0.2.0
-date-released: 2026-12-09
+version: 0.2.1
+date-released: 2026-12-11
 license: MIT
 repository-code: "https://github.com/manuelbt-web/mktbranch"
 keywords:

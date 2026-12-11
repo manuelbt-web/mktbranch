@@ -1,8 +1,10 @@
-"""Figures (matplotlib only), written as PDF and PNG in <results>/figures/.
+"""Figures (matplotlib only), written as PDF, PNG and SVG in <results>/figures/.
 
 Figures: branch decomposition, DoS distributions, candidates, Dn/Ds and Pn/Ps, alpha_TG and NI_TG
 with CI, volcano plots (-log10 NI vs -log10 p, as in MKado), alpha by polymorphism-frequency class
-(in the spirit of MKado's asymptotic plot), UpSet plots between two species (ortholog table).
+(in the spirit of MKado's asymptotic plot), UpSet plots between two species (ortholog table), alone and
+with the branch (or, in paired mode, the lineage) of the fixed differences of each row.
+In the UpSet figures, 2sp = two-species test and 3sp = branch-specific (three-species) test.
 Legends are always placed outside the plotting areas.
 """
 from pathlib import Path
@@ -25,9 +27,11 @@ def species_label(name):
 
 
 def _save(fig, out, name):
+    """PDF, PNG and SVG (text kept as text: the SVG can be edited, e.g. converted to shapes in PowerPoint)."""
     out.mkdir(exist_ok=True)
-    for ext in ("pdf", "png"):
-        fig.savefig(out / f"{name}.{ext}", dpi=300, bbox_inches="tight")
+    for ext in ("pdf", "png", "svg"):
+        with plt.rc_context({"svg.fonttype": "none"}):
+            fig.savefig(out / f"{name}.{ext}", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -261,59 +265,21 @@ def alpha_by_frequency(res, sm, out, n_bins=5):
     _save(fig, out, "alpha_by_frequency")
 
 
-def upset_plot(ind, title):
-    """Minimal UpSet plot (matplotlib only). ind: DataFrame of boolean set memberships."""
-    sets = list(ind.columns)
-    combos = ind.value_counts().reset_index(name="n").sort_values("n", ascending=False)
-    combos = combos[combos[sets].any(axis=1)].reset_index(drop=True)
-    sizes = ind.sum()
-    fig = plt.figure(figsize=(max(7, 1.2 + 0.55 * len(combos)), 5.5))
-    gs = fig.add_gridspec(2, 2, width_ratios=[1, 3.5], height_ratios=[2.2, 1], wspace=0.02, hspace=0.04)
-    ax_bar, ax_dot, ax_size = fig.add_subplot(gs[0, 1]), fig.add_subplot(gs[1, 1]), fig.add_subplot(gs[1, 0])
-    x = range(len(combos))
-    bars = ax_bar.bar(x, combos["n"], color="#333333", width=0.6)
-    ax_bar.bar_label(bars, fontsize=8)
-    ax_bar.set_ylabel("Intersection size")
-    ax_bar.set_xticks([])
-    ax_bar.set_xlim(-0.6, len(combos) - 0.4)
-    for s in ("top", "right"):
-        ax_bar.spines[s].set_visible(False)
-    for i, row in combos.iterrows():
-        on = [j for j, s in enumerate(sets) if row[s]]
-        ax_dot.scatter([i] * len(sets), range(len(sets)), s=60, color="#dddddd", zorder=1)
-        ax_dot.scatter([i] * len(on), on, s=60, color="#333333", zorder=2)
-        if len(on) > 1:
-            ax_dot.plot([i, i], [min(on), max(on)], color="#333333", lw=2, zorder=2)
-    ax_dot.set_yticks(range(len(sets)), sets, fontsize=8)
-    ax_dot.yaxis.tick_right()
-    ax_dot.set_xticks([])
-    ax_dot.set_xlim(-0.6, len(combos) - 0.4)
-    ax_dot.set_ylim(-0.6, len(sets) - 0.4)
-    ax_dot.invert_yaxis()
-    for s in ax_dot.spines.values():
-        s.set_visible(False)
-    ax_size.barh(range(len(sets)), sizes.values, color="#777777", height=0.5)
-    ax_size.set_ylim(-0.6, len(sets) - 0.4)
-    ax_size.invert_yaxis()
-    ax_size.invert_xaxis()
-    ax_size.set_yticks([])
-    ax_size.set_xlabel("Set size")
-    for i, v in enumerate(sizes.values):
-        ax_size.text(v, i, f"{v} ", ha="right", va="center", fontsize=8)
-    for s in ("top", "left"):
-        ax_size.spines[s].set_visible(False)
-    fig.suptitle(title, x=0.01, ha="left", fontsize=10)
-    return fig
+UPSET_KEYS = ["c2sp_1", "cBS_1", "c2sp_2", "cBS_2"]
+SP_COLORS = (("#1f5fa8", "#9cc3e6"), ("#c4620c", "#f5c391"))   # species 1 (blue), species 2 (orange): dark N, light S
+_INK, _SOFT, _BAND, _GREY = "#222222", "#666666", "#f2f2f2", "#a6a6a6"
 
 
-def upset(g, out, res, orth):
-    """orth: dict(file=path, columns={species_key_1: column, species_key_2: column})."""
+def upset(g, out, res, orth, paired=()):
+    """orth: dict(file=path, columns={species_key_1: column, species_key_2: column}).
+    paired: collection of frozensets {species_a, species_b} run in paired mode (paired_with)."""
     (sp1, c1), (sp2, c2) = list(orth["columns"].items())[:2]
     f = str(orth["file"])
     table = pd.read_csv(f, sep="," if f.endswith(".csv") else "\t", dtype=str)
     pairs = table[[c1, c2]].dropna().rename(columns={c1: "g1", c2: "g2"})
+    is_paired = frozenset((sp1, sp2)) in {frozenset(p) for p in paired}
     for t in ("MKT", "impMKT"):
-        for pset, plab in (("BH", "BH-adjusted p < 0.05"), ("raw", "raw p < 0.05")):
+        for pset, plab in (("BH", "BH-adjusted p < 0.05"), ("raw", "p < 0.05")):
             def pick(sp, k):
                 d = g[g.species == sp]
                 return pd.DataFrame({
@@ -325,20 +291,18 @@ def upset(g, out, res, orth):
             d = d[d.c2sp_1 | d.cBS_1 | d.c2sp_2 | d.cBS_2]
             if d.empty:
                 continue
-            names = {"c2sp_1": f"{species_label(sp1)} {t}, two-species", "cBS_1": f"{species_label(sp1)} {t}, branch-specific",
-                     "c2sp_2": f"{species_label(sp2)} {t}, two-species", "cBS_2": f"{species_label(sp2)} {t}, branch-specific"}
-            fig = upset_plot(d[list(names)].rename(columns=names).astype(bool),
-                             f"{t}: candidate genes shared between {species_label(sp1)} and {species_label(sp2)} ({plab})\n"
-                             f"{len(d)} ortholog pairs tested by both tests in both species (union of candidates)")
             name = f"upset_{sp1}_{sp2}_{t}_{pset}"
-            _save(fig, out, name)
             d.to_csv(res / f"{name}_pairs.tsv", sep="\t", index=False)
-            branch_by_upset(g, out, res, d_all, d, (sp1, sp2), t, plab, name)
+            tab = upset_decomposition_table(g, d_all, d, (sp1, sp2))
+            tab.to_csv(res / f"{name}_branch_decomposition.tsv", sep="\t", index=False)
+            _save(draw_upset(tab, (sp1, sp2), t, plab, decomposition=False), out, name)
+            _save(draw_upset(tab, (sp1, sp2), t, plab, paired=is_paired), out, f"{name}_branch_decomposition")
 
 
-def branch_by_upset(g, out, res, d_all, d, sps, t, plab, name):
+def upset_decomposition_table(g, d_all, d, sps):
     """Branch decomposition of the two-species divergence for each UpSet intersection, per species.
-    Reference row: all ortholog pairs tested by both tests in both species."""
+    First group: all ortholog pairs tested by both tests in both species. Columns c2sp_1 ... cBS_2: tests in
+    which the pairs of the group are candidates."""
     sp1, sp2 = sps
     cols = [c for c, _, _ in DECOMP_PARTS]
 
@@ -352,74 +316,163 @@ def branch_by_upset(g, out, res, d_all, d, sps, t, plab, name):
     d, d_all = add(d), add(d_all)
     short = {"c2sp_1": f"{species_label(sp1)} 2-species", "cBS_1": f"{species_label(sp1)} branch-specific",
              "c2sp_2": f"{species_label(sp2)} 2-species", "cBS_2": f"{species_label(sp2)} branch-specific"}
-    keys = list(short)
-    combos = d[keys].value_counts().reset_index(name="n").sort_values("n", ascending=False)
-    groups = [("All tested ortholog pairs (reference)", d_all)]
+    combos = d[UPSET_KEYS].value_counts().reset_index(name="n").sort_values("n", ascending=False, kind="stable")
+    groups = [("All tested ortholog pairs (reference)", d_all, {k: False for k in UPSET_KEYS})]
     for _, c in combos.iterrows():
-        sel = d[(d[keys] == c[keys].to_numpy()).all(axis=1)]
-        groups.append(("Candidate in: " + " + ".join(short[k] for k in keys if c[k]), sel))
+        sel = d[(d[UPSET_KEYS] == c[UPSET_KEYS].to_numpy()).all(axis=1)]
+        groups.append(("Candidate in: " + " + ".join(short[k] for k in UPSET_KEYS if c[k]), sel,
+                       {k: bool(c[k]) for k in UPSET_KEYS}))
     rows = []
-    for lab, sel in groups:
+    for lab, sel, mem in groups:
         for k, sp in ((1, sp1), (2, sp2)):
             v = {c: sel[f"{c}_{k}"].sum() for c in cols}
-            rows.append(dict(group=lab, n_pairs=len(sel), species=sp, n_differences=sum(v.values()), **v))
-    tab = pd.DataFrame(rows)
-    tab.to_csv(res / f"{name}_branch_decomposition.tsv", sep="\t", index=False)
+            rows.append(dict(group=lab, n_pairs=len(sel), species=sp, n_differences=sum(v.values()), **v, **mem))
+    return pd.DataFrame(rows)
 
-    n = len(groups)
-    fig = plt.figure(figsize=(13, 1.6 + 0.42 * n))
-    gs = fig.add_gridspec(1, 3, width_ratios=[1.3, 4, 4], wspace=0.16)
-    ax_dot = fig.add_subplot(gs[0])
-    axes = [fig.add_subplot(gs[1], sharey=ax_dot), fig.add_subplot(gs[2], sharey=ax_dot)]
-    # dot matrix (same reading as the UpSet plot): filled dot = candidate in that set
-    for i, (lab, sel) in enumerate(groups):
-        if i == 0:
-            ax_dot.text(1.5, 0, "all tested pairs", ha="center", va="center", fontsize=8, fontstyle="italic")
-        else:
-            c = combos.iloc[i - 1]
-            on = [j for j, k in enumerate(keys) if c[k]]
-            ax_dot.scatter(range(len(keys)), [i] * len(keys), s=40, color="#dddddd", zorder=1)
-            ax_dot.scatter(on, [i] * len(on), s=40, color="#333333", zorder=2)
-            if len(on) > 1:
-                ax_dot.plot([min(on), max(on)], [i, i], color="#333333", lw=1.5, zorder=2)
-        ax_dot.text(-0.7, i, f"{len(sel)}", ha="right", va="center", fontsize=8)
-    ax_dot.text(-0.7, -1.0, "pairs", ha="right", va="center", fontsize=8, fontweight="bold")
-    ax_dot.set_xticks(range(len(keys)), [short[k] for k in keys], rotation=35, ha="right",
-                      rotation_mode="anchor", fontsize=8)
-    ax_dot.set_xlim(-0.5, len(keys) - 0.5)
-    ax_dot.set_ylim(n - 0.5, -0.5)
-    ax_dot.tick_params(left=False, labelleft=False, bottom=False)
-    for s in ax_dot.spines.values():
-        s.set_visible(False)
-    for ax, sp in zip(axes, sps):
-        sub = tab[tab.species == sp].reset_index(drop=True)
-        left = np.zeros(len(sub))
-        for col, lab, color in DECOMP_PARTS:
-            pct = np.where(sub.n_differences > 0, 100 * sub[col] / sub.n_differences.replace(0, np.nan), 0)
-            ax.barh(range(len(sub)), pct, left=left, color=color, label=lab, height=0.65)
+
+def draw_upset(tab, sps, t="impMKT", plab="p < 0.05", paired=False, decomposition=True):
+    """UpSet plot of the candidates of the four tests in two species (A) and, if decomposition, the branch on
+    which the fixed differences counted by the two-species test occurred, for each row of A (B).
+    tab: table of upset_decomposition_table (also read from <name>_branch_decomposition.tsv).
+    paired: the two species are each other's outgroup 1 in paired mode; B is then one bar per row coloured by
+    lineage (the whole bar is the two-species divergence, identical in the two species, and each part the
+    branch-specific divergence of one species). Otherwise B has one bar per species (focal / outgroup-1 branch)."""
+    sp1, sp2 = sps
+    groups = list(dict.fromkeys(tab.group))
+    t1 = tab[tab.species == sp1].set_index("group").loc[groups]
+    t2 = tab[tab.species == sp2].set_index("group").loc[groups]
+    if paired and not ((t1.n_differences.values == t2.n_differences.values).all()
+                       and (t1.decomp_unpol.values == t2.decomp_unpol.values).all()):
+        paired = False                                    # not mirrored: fall back to one bar per species
+    mem = [None] + [[bool(t1[k].iloc[i]) for k in UPSET_KEYS] for i in range(1, len(groups))] \
+        if all(k in t1 for k in UPSET_KEYS) else [None] + [
+            [s in g for s in (f"{species_label(sp1)} 2-species", f"{species_label(sp1)} branch-specific",
+                              f"{species_label(sp2)} 2-species", f"{species_label(sp2)} branch-specific")]
+            for g in groups[1:]]
+    npairs = t1.n_pairs.to_numpy().astype(int)
+    sizes = [sum(npairs[i] for i in range(1, len(groups)) if mem[i][j]) for j in range(4)]
+    cols = [SP_COLORS[0][0], SP_COLORS[0][0], SP_COLORS[1][0], SP_COLORS[1][0]]
+    names = [f"{species_label(sp1)} {t} 2sp", f"{species_label(sp1)} {t} 3sp",
+             f"{species_label(sp2)} {t} 2sp", f"{species_label(sp2)} {t} 3sp"]
+
+    n, row = len(groups), 0.34
+    width = 3.9 if not decomposition else (11.0 if paired else 12.6)
+    top, bottom = 1.75, 1.6
+    H = top + row * n + bottom
+    fig = plt.figure(figsize=(width, H))
+
+    def box(x, y, w, h):
+        return [x / width, y / H, w / width, h / H]
+
+    y0, hm, XM = bottom, row * n, 3.75
+    XD = [1.55, 2.15, 2.75, 3.35]
+    ylim = (n - 0.5, -0.5)
+    ax_m = fig.add_axes(box(0.25, y0, 3.2, hm))
+    ax_s = fig.add_axes(box(0.25, y0 + hm + 0.42, 3.2, 0.8))
+    # A: dot matrix, number of pairs of each row, test names below
+    ax_m.set_xlim(0, XM); ax_m.set_ylim(*ylim); ax_m.axis("off")
+    for i in range(n):
+        if i and i % 2 == 0:
+            ax_m.add_patch(plt.Rectangle((0.1, i - 0.5), XM - 0.1, 1, color=_BAND, zorder=0, lw=0))
+        ax_m.text(0.55, i, str(npairs[i]), ha="center", va="center", fontsize=9, weight="bold" if i == 0 else "normal")
+        if mem[i] is None:
+            ax_m.text(np.mean(XD), i, "all tested pairs", ha="center", va="center", fontsize=8.5, style="italic")
+            continue
+        on = [j for j in range(4) if mem[i][j]]
+        ax_m.scatter(XD, [i] * 4, s=58, color="#dadada", zorder=1, lw=0)
+        if len(on) > 1:
+            ax_m.plot([XD[min(on)], XD[max(on)]], [i, i], color="#444444", lw=1.6, zorder=2)
+        ax_m.scatter([XD[j] for j in on], [i] * len(on), s=58, color=[cols[j] for j in on], zorder=3, lw=0)
+    ax_m.plot([0.1, XM - 0.05], [0.5, 0.5], color=_INK, lw=0.8)
+    ax_m.text(0.55, -0.62, "gene pairs", ha="center", va="bottom", fontsize=8, color=_SOFT)
+    for x, lab, c in zip(XD, names, cols):
+        ax_m.text(x + 0.12, n - 0.5 + 0.15, lab, rotation=35, ha="right", va="top", rotation_mode="anchor",
+                  fontsize=8, color=c, clip_on=False)
+    # A: candidates per test
+    ax_s.set_xlim(0, XM)
+    bars = ax_s.bar(XD, sizes, color=cols, width=0.36)
+    ax_s.bar_label(bars, fontsize=8.5, padding=1)
+    ax_s.set_ylim(0, max(max(sizes), 1) * 1.3); ax_s.axis("off")
+    ax_s.plot([XD[0] - 0.3, XD[-1] + 0.3], [0, 0], color=_INK, lw=0.8)
+    ax_s.text(0.55, 0.45, f"candidate\ngenes\n({plab},\nDoS > 0)", ha="center", va="center", fontsize=7.5,
+              color=_SOFT, transform=ax_s.get_xaxis_transform())
+    ty = 1 - 0.12 / H
+    if not decomposition:
+        fig.text(0.1 / width, ty, "UpSet plot of candidate genes", fontsize=10.5, va="top", weight="bold")
+        return fig
+    fig.text(0.1 / width, ty, "A", fontsize=14, weight="bold", va="top")
+    fig.text(0.42 / width, ty - 0.02 / H, "UpSet plot of candidate genes", fontsize=10.5, va="top", weight="bold")
+
+    # B: branch or lineage of the fixed differences
+    def bars_b(ax, parts, total):
+        left = np.zeros(n)
+        for vals, color, tcol in parts:
+            pct = np.where(total > 0, 100 * vals / np.where(total > 0, total, 1), 0)
+            ax.barh(range(n), pct, left=left, color=color, height=0.68, edgecolor="white", linewidth=0.7, zorder=2)
             for i, p in enumerate(pct):
-                if p >= 8:
-                    ax.text(left[i] + p / 2, i, f"{p:.0f} %", ha="center", va="center", color="white", fontsize=7)
-            left += np.nan_to_num(pct)
-        for i, n in enumerate(sub.n_differences):
-            ax.text(101, i, f"{int(n):,}".replace(",", " "), va="center", fontsize=7, clip_on=False)
-        ax.axhline(0.5, color="black", lw=0.8)
-        ax.set_xlim(0, 100)
+                if p >= 9:
+                    ax.text(left[i] + p / 2, i, f"{p:.0f}%", ha="center", va="center", color=tcol, fontsize=7.8,
+                            zorder=3)
+            left += pct
+        for i in range(n):
+            if i and i % 2 == 0:
+                ax.axhspan(i - 0.5, i + 0.5, color=_BAND, zorder=0, lw=0)
+            ax.text(103, i, f"{int(total[i]):,}", ha="left", va="center", fontsize=9,
+                    weight="bold" if i == 0 else "normal")
+        ax.text(103, -0.62, "Dn + Ds", ha="left", va="bottom", fontsize=8, color=_SOFT)
+        ax.plot([0, 100], [0.5, 0.5], color=_INK, lw=0.8)
+        ax.set_xlim(0, 100); ax.set_ylim(*ylim)
+        ax.set_xticks([0, 25, 50, 75, 100], ["0", "25", "50", "75", "100%"], fontsize=8)
         ax.tick_params(left=False, labelleft=False)
-        ax.set_title(f"{species_label(sp)}: two-species differences", fontstyle="italic", fontsize=10, pad=8)
-        ax.set_xlabel("% of the fixed differences counted by the two-species test\n"
-                      "(number at right: Dn + Ds of the two-species test, summed over the group)", fontsize=8)
-    ax_dot.axhline(0.5, color="black", lw=0.8)
-    h, lab = axes[0].get_legend_handles_labels()
-    _legend_below(fig, h, lab, ncol=3)
-    fig.suptitle(f"{t} candidates ({plab}): on which branch did the two-species differences occur?\n"
-                 "Rows = UpSet intersections (filled dots: sets where the ortholog pair is a candidate); "
-                 "first row = all tested pairs", x=0.01, y=0.99 + 0.6 / n, ha="left", fontsize=10)
-    _save(fig, out, f"{name}_branch_decomposition")
+        for s in ("top", "right", "left"):
+            ax.spines[s].set_visible(False)
+        ax.set_xlabel("share of the fixed differences counted by the two-species test", fontsize=8.5, labelpad=4)
+
+    xb = 4.05
+    if paired:
+        ax_b = fig.add_axes(box(xb, y0, 5.9, hm))
+        parts = [(t1.decomp_focal_N.to_numpy(), SP_COLORS[0][0], "white"),
+                 (t1.decomp_focal_S.to_numpy(), SP_COLORS[0][1], _INK),
+                 (t2.decomp_focal_N.to_numpy(), SP_COLORS[1][0], "white"),
+                 (t2.decomp_focal_S.to_numpy(), SP_COLORS[1][1], _INK),
+                 (t1.decomp_unpol.to_numpy(), _GREY, _INK)]
+        bars_b(ax_b, parts, t1.n_differences.to_numpy())
+        title = "Lineage where the fixed differences occurred"
+        sub = (f"Whole bar: divergence of the {t} 2sp, the same in the two species.\n"
+               f"Each coloured part: divergence of the {t} 3sp of one species (blue: {species_label(sp1)}; "
+               f"orange: {species_label(sp2)}).")
+        handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in
+                   (SP_COLORS[0][0], SP_COLORS[0][1], SP_COLORS[1][0], SP_COLORS[1][1], _GREY)]
+        labels = [f"{species_label(sp1)} lineage, non-synonymous", f"{species_label(sp1)} lineage, synonymous",
+                  f"{species_label(sp2)} lineage, non-synonymous", f"{species_label(sp2)} lineage, synonymous",
+                  "unpolarizable (3 bases)"]
+    else:
+        for k, (tk, sp) in enumerate(((t1, sp1), (t2, sp2))):
+            ax_b = fig.add_axes(box(xb + k * 4.3, y0, 3.55, hm))
+            parts = [(tk[c].to_numpy(), col, "white" if c.endswith("_N") or c.endswith("unpol") else _INK)
+                     for c, _, col in DECOMP_PARTS]
+            bars_b(ax_b, parts, tk.n_differences.to_numpy())
+            ax_b.set_title(f"{species_label(sp)} (focal species)", fontsize=9, style="italic", pad=18,
+                           color=SP_COLORS[k][0])
+        title = "Branch where the fixed differences occurred"
+        sub = (f"Whole bar: divergence of the {t} 2sp of the focal species; "
+               f"blue part: divergence of its {t} 3sp.")
+        handles = [plt.Rectangle((0, 0), 1, 1, color=c) for _, _, c in DECOMP_PARTS]
+        labels = [lab for _, lab, _ in DECOMP_PARTS]
+    yb = (y0 + hm + 1.2) / H
+    fig.text((xb - 0.25) / width, yb, "B", fontsize=14, weight="bold", va="top")
+    fig.text((xb + 0.07) / width, yb - 0.02 / H, title, fontsize=10.5, va="top", weight="bold")
+    fig.text((xb + 0.07) / width, (y0 + hm + 0.82) / H, sub, fontsize=8, va="top", color=_SOFT, linespacing=1.45)
+    order = [0, 1, 2, 3, 4] if paired else list(range(len(handles)))
+    fig.legend([handles[i] for i in order], [labels[i] for i in order], loc="lower left",
+               bbox_to_anchor=((xb - 0.1) / width, 0.0), ncol=3, frameon=False, fontsize=7.8, handlelength=1.3,
+               columnspacing=1.2)
+    return fig
 
 
-def make_all(res, orthologs=None, labels=None):
-    """orthologs: list of dict(file, columns); labels: {species key: display name} in configuration order."""
+def make_all(res, orthologs=None, labels=None, paired=()):
+    """orthologs: list of dict(file, columns); labels: {species key: display name} in configuration order;
+    paired: pairs of species run in paired mode (each other's paired_with)."""
     res = Path(res)
     out = res / "figures"
     g = _genes(res)
@@ -437,5 +490,5 @@ def make_all(res, orthologs=None, labels=None):
     if (sm.test == "MKT_BS").any():
         ratios(sm, out)
     for orth in orthologs or []:
-        upset(g, out, res, orth)
+        upset(g, out, res, orth, paired)
     print(f"Figures written to {out}")

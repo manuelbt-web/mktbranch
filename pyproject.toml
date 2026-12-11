@@ -1,6 +1,6 @@
 [project]
 name = "mktbranch"
-version = "0.2.0"
+version = "0.2.1"
 description = "Two-species and branch-specific McDonald-Kreitman tests (MKT and impMKT) on codon alignments"
 readme = "README.md"
 requires-python = ">=3.10"
