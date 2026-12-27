@@ -46,3 +46,12 @@ def test_upset_alone_and_set_sizes():
     heights = [p.get_height() for p in fig.axes[1].patches]
     assert heights == [2, 0, 2, 0]                # candidates per test, from the rows of the matrix
     plt.close(fig)
+
+
+def test_custom_titles_without_subtitles():
+    fig = draw_upset(_tab(), ("a", "b"), paired=True, title_a="Title A", title_b="Title B", subtitles=False)
+    texts = [t.get_text() for t in fig.texts]
+    assert "Title A" in texts and "Title B" in texts
+    assert not any(t.startswith("Whole bar") for t in texts)
+    assert fig.axes[2].get_xlabel() == "share of the fixed differences counted by the impMKT 2sp"
+    plt.close(fig)

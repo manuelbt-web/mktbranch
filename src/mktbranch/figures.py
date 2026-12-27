@@ -330,13 +330,16 @@ def upset_decomposition_table(g, d_all, d, sps):
     return pd.DataFrame(rows)
 
 
-def draw_upset(tab, sps, t="impMKT", plab="p < 0.05", paired=False, decomposition=True):
+def draw_upset(tab, sps, t="impMKT", plab="p < 0.05", paired=False, decomposition=True, title_a=None, title_b=None,
+               subtitles=True):
     """UpSet plot of the candidates of the four tests in two species (A) and, if decomposition, the branch on
     which the fixed differences counted by the two-species test occurred, for each row of A (B).
     tab: table of upset_decomposition_table (also read from <name>_branch_decomposition.tsv).
     paired: the two species are each other's outgroup 1 in paired mode; B is then one bar per row coloured by
     lineage (the whole bar is the two-species divergence, identical in the two species, and each part the
-    branch-specific divergence of one species). Otherwise B has one bar per species (focal / outgroup-1 branch)."""
+    branch-specific divergence of one species). Otherwise B has one bar per species (focal / outgroup-1 branch).
+    title_a, title_b: titles of panels A and B (None: default titles). subtitles: explanatory lines under the
+    title of B (False: none, the title of B is moved down)."""
     sp1, sp2 = sps
     groups = list(dict.fromkeys(tab.group))
     t1 = tab[tab.species == sp1].set_index("group").loc[groups]
@@ -398,10 +401,11 @@ def draw_upset(tab, sps, t="impMKT", plab="p < 0.05", paired=False, decompositio
               color=_SOFT, transform=ax_s.get_xaxis_transform())
     ty = 1 - 0.12 / H
     if not decomposition:
-        fig.text(0.1 / width, ty, "UpSet plot of candidate genes", fontsize=10.5, va="top", weight="bold")
+        fig.text(0.1 / width, ty, title_a or "UpSet plot of candidate genes", fontsize=10.5, va="top", weight="bold")
         return fig
     fig.text(0.1 / width, ty, "A", fontsize=14, weight="bold", va="top")
-    fig.text(0.42 / width, ty - 0.02 / H, "UpSet plot of candidate genes", fontsize=10.5, va="top", weight="bold")
+    fig.text(0.42 / width, ty - 0.02 / H, title_a or "UpSet plot of candidate genes", fontsize=10.5, va="top",
+             weight="bold")
 
     # B: branch or lineage of the fixed differences
     def bars_b(ax, parts, total):
@@ -426,7 +430,7 @@ def draw_upset(tab, sps, t="impMKT", plab="p < 0.05", paired=False, decompositio
         ax.tick_params(left=False, labelleft=False)
         for s in ("top", "right", "left"):
             ax.spines[s].set_visible(False)
-        ax.set_xlabel("share of the fixed differences counted by the two-species test", fontsize=8.5, labelpad=4)
+        ax.set_xlabel(f"share of the fixed differences counted by the {t} 2sp", fontsize=8.5, labelpad=4)
 
     xb = 4.05
     if paired:
@@ -459,10 +463,14 @@ def draw_upset(tab, sps, t="impMKT", plab="p < 0.05", paired=False, decompositio
                f"blue part: divergence of its {t} 3sp.")
         handles = [plt.Rectangle((0, 0), 1, 1, color=c) for _, _, c in DECOMP_PARTS]
         labels = [lab for _, lab, _ in DECOMP_PARTS]
-    yb = (y0 + hm + 1.2) / H
+    title = title_b or title
+    # without subtitles, the title of B moves down (less in unpaired mode: species titles above the bars)
+    yb = (y0 + hm + 1.2 - (0 if subtitles else (0.45 if paired else 0.2))) / H
     fig.text((xb - 0.25) / width, yb, "B", fontsize=14, weight="bold", va="top")
     fig.text((xb + 0.07) / width, yb - 0.02 / H, title, fontsize=10.5, va="top", weight="bold")
-    fig.text((xb + 0.07) / width, (y0 + hm + 0.82) / H, sub, fontsize=8, va="top", color=_SOFT, linespacing=1.45)
+    if subtitles:
+        fig.text((xb + 0.07) / width, (y0 + hm + 0.82) / H, sub, fontsize=8, va="top", color=_SOFT,
+                 linespacing=1.45)
     order = [0, 1, 2, 3, 4] if paired else list(range(len(handles)))
     fig.legend([handles[i] for i in order], [labels[i] for i in order], loc="lower left",
                bbox_to_anchor=((xb - 0.1) / width, 0.0), ncol=3, frameon=False, fontsize=7.8, handlelength=1.3,

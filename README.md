@@ -28,7 +28,7 @@ pixi run example     # example on 25 real Ae. speltoides genes, results in examp
 With pip (Python ≥ 3.10):
 
 ```bash
-pip install git+https://github.com/manuelbt-web/mktbranch.git@v0.2.1
+pip install git+https://github.com/manuelbt-web/mktbranch.git@v0.2.2
 # or, from a clone:  pip install ".[test]"  then  pytest tests
 ```
 
@@ -188,7 +188,9 @@ fixed differences counted by the two-species test occurred (panel B). When the t
 whole bar is the two-species divergence (identical in the two species) and each coloured part is the
 branch-specific divergence of one species. Otherwise, panel B has one bar per species (focal / outgroup-1
 branch). The SVG files keep the text as text, so they can be edited (e.g. inserted in PowerPoint and converted
-to shapes). The figure can be redrawn from the tables with `mktbranch.figures.draw_upset`.
+to shapes). The figure can be redrawn from the tables with `mktbranch.figures.draw_upset`, whose
+options `title_a`, `title_b` and `subtitles=False` (version ≥ 0.2.2) set the panel titles and remove the
+explanatory lines under the title of panel B.
 
 ## Citation
 
