@@ -116,3 +116,33 @@ def test_roles_generic_species_and_headers():
     assert gid == "Homo" and len(al) == 3 and o2 is None
     with pytest.raises(ValueError):
         split_roles(recs, {"outgroup1": "Mus"}, "x.fasta")
+
+
+def test_serine_two_changes_are_non_synonymous():
+    """TCT <-> AGT: both orders pass through Thr or Cys, so 2 non-synonymous steps (Bio++ says 2 S)."""
+    from mktbranch.codon import classify_change
+    assert classify_change("TCT", "AGT") == (2, 0) and classify_change("AGC", "TCC") == (2, 0)
+    assert classify_change("CTT", "TTA") == (0, 2)   # Leu -> Leu through CTA (Leu): 2 synonymous steps
+
+
+def test_the_two_fewest_n_rules_agree_on_all_codon_pairs():
+    """min_n_path (SFS) and classify_change (P and D) implement the same rule."""
+    from itertools import product
+    from mktbranch.codon import GENETIC_CODE, classify_change, is_stop
+    from mktbranch.core import min_n_path
+    cod = [c for c in GENETIC_CODE if not is_stop(c)]
+    for a, b in product(cod, cod):
+        if a != b:
+            assert sum(t == "N" for t, _ in min_n_path(a, b)) == classify_change(a, b)[0], (a, b)
+
+
+def test_2sp_stop_codon_is_counted():
+    # focal TGG/CGG (position 1 polymorphic, excluded), outgroup CAG: fixed differences give TAG (stop)
+    r, _ = run(["TGG", "TGG", "CGG"], "CAG")
+    assert r["n_codons_2sp_stop"] == 1 and (r["Dn_2sp"], r["Ds_2sp"]) == (0, 0)
+
+
+def test_outgroup1_is_required(tmp_path):
+    from mktbranch.cli import run_species
+    with pytest.raises(SystemExit, match="outgroup1"):
+        run_species("sp", {"alignments": str(tmp_path)}, {}, tmp_path, "folded", 10)

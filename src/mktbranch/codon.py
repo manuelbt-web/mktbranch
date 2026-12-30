@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Shared codon utilities for the branch-specific divergence counts (parsimony polarization with a second outgroup).
 
-`n_synonymous_max` is a line-by-line port of Bio++ (bpp-seq commit 267144a, 2013-01-29)
+`n_synonymous_max` is a port of Bio++ (bpp-seq commit 267144a, 2013-01-29)
 `CodonSiteTools::numberOfSynonymousDifferences(i, j, gc, minchange=true)`, the function that
-dNdSpiNpiS 1.0 calls to split fixed differences into synonymous / non-synonymous
-(verified: the Python port reproduces dNdSpiNpiS fixN/fixS exactly on 3320/3320 genes). Rule: among the mutational orders between two
-codons, take the one with the MOST synonymous steps; orders whose intermediate codon is a stop
-are skipped. As in Bio++, in the 3-difference case a partially counted stop-passing order is
-not discarded before taking the maximum (kept identical on purpose, for consistency).
+dNdSpiNpiS 1.0 calls to split fixed differences into synonymous / non-synonymous. Rule: among the
+mutational orders between two codons, take the one with the MOST synonymous steps (= the fewest
+non-synonymous steps); orders whose intermediate codon is a stop are skipped. As in Bio++, in the
+3-difference case a partially counted stop-passing order is not discarded before taking the maximum.
+One difference with Bio++ (version 0.2.3): with two differences, Bio++ returns 2 synonymous steps
+whenever the two codons code the same amino acid, without looking at the orders. This is wrong for
+the serine codons TCY <-> AGY, whose two orders both pass through Thr or Cys (2 non-synonymous
+steps); here the two orders are always evaluated.
 
 Standard genetic code only (nuclear genes).
 
@@ -48,8 +51,6 @@ def n_synonymous_max(ci, cj):
     if nd == 1:
         return 1 if _syn(ci, cj) else 0
     if nd == 2:
-        if _syn(ci, cj):
-            return 2
         if ci[0] == cj[0]:
             t1, t2 = ci[0] + cj[1] + ci[2], ci[0] + ci[1] + cj[2]
         elif ci[1] == cj[1]:
@@ -114,46 +115,3 @@ def read_alignments(path):
             for m in members:
                 text = io.TextIOWrapper(tar.extractfile(m), encoding="utf-8").read()
                 yield Path(m.name).name, parse_fasta_text(text)
-
-
-
-def fixed_differences_bpp(site_in, site_out, i, j):
-    """Port of Bio++ (bpp-seq 267144a) CodonSiteTools::fixedDifferences -> (N, S).
-
-    site_in / site_out: codons of each group at this codon site; i / j: consensus codons.
-    A position where either group is polymorphic is not a fixed difference; the N/S split of the
-    remaining positions follows Bio++'s own (ad hoc) rules. This is what dNdSpiNpiS uses for
-    fixN / fixS (reproduced exactly on 3320/3320 genes).
-    """
-    ntot = sum(i[k] != j[k] for k in range(3))
-    if ntot == 0:
-        return 0, 0
-    ns = int(n_synonymous_max(i, j)); na = ntot - ns; nfix = ntot
-    t = [False] * 3
-    for p in range(3):
-        if (len({c[p] for c in site_in}) > 1 or len({c[p] for c in site_out}) > 1) and i[p] != j[p]:
-            t[p] = True; nfix -= 1
-    test1, test2, test3 = t
-    if nfix == 0:
-        return 0, 0
-    if nfix < ntot:
-        if na == 0:
-            ns = nfix
-        if ns == 0:
-            na = nfix
-        else:
-            if ntot == 3 and nfix == 1:
-                if test1 and test2: na, ns = 0, 1
-                if test1 and test3: na, ns = 1, 0
-                if test2 and test3: na -= 1; ns -= 1
-            if nfix == 2:
-                if test1: na, ns = 1, 1
-                if test2: na -= 1
-                if test3: ns -= 1
-        if ntot == 2:
-            if test1:
-                if i[1] == j[1]: na -= 1
-                else: ns -= 1
-            if test2: na -= 1
-            if test3: ns -= 1
-    return na, ns

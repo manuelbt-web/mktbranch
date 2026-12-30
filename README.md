@@ -28,7 +28,7 @@ pixi run example     # example on 25 real Ae. speltoides genes, results in examp
 With pip (Python ≥ 3.10):
 
 ```bash
-pip install git+https://github.com/manuelbt-web/mktbranch.git@v0.2.2
+pip install git+https://github.com/manuelbt-web/mktbranch.git@v0.2.3
 # or, from a clone:  pip install ".[test]"  then  pytest tests
 ```
 
@@ -113,6 +113,10 @@ excluded from polymorphism by the counting rule is also excluded from divergence
 - *Two-species*: positions polymorphic in the focal species are excluded; the remaining fixed
   differences with outgroup 1 are classified along the mutational path with the most synonymous
   steps (dNdSpiNpiS rule, with the Bio++ classification error on partly polymorphic codons corrected).
+  Codons whose fixed differences give a stop codon are not used (`n_codons_2sp_stop`).
+  Since version 0.2.3, the mutational orders are always evaluated: Bio++ counts 2 synonymous steps
+  whenever two codons code the same amino acid, which is wrong for the serine codons TCY <-> AGY
+  (both orders pass through Thr or Cys, so 2 non-synonymous steps).
 - *Branch-specific*: at each position, the ancestral base is the base shared by at least two of
   (focal, outgroup 1, outgroup 2); only changes ancestor → focal are counted and classified as above.
   Positions with three different bases cannot be polarized and are reported
@@ -152,7 +156,8 @@ The files of the two species are matched with `pair_key`. Their columns are matc
 sequences present in both files other than the focal alleles (for example the reference sequences of
 the species of the triplet): one to one when the columns are identical, otherwise by aligning these
 sequences. Genes without a matching file, or with less than `pair_min_mapped` of their codons matched,
-are rejected (`status`). Best practice is to align the alleles of the two species together, so that
+are rejected (`status`), as are genes whose key matches several files of the paired species
+("ambiguous pair key"). Best practice is to align the alleles of the two species together, so that
 the columns are identical. `genes_<species>.tsv` reports the pairing (`paired_gene`, `paired_columns`,
 `paired_codons_projected`) and the codons or positions removed by it (`n_codons_masked_paired`,
 `n_poly_codons_excluded_paired`, `n_positions_polymorphic_paired`). Without `paired_with` the results are

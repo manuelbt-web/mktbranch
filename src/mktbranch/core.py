@@ -32,7 +32,7 @@ POLY_RULES = {
 COUNTERS = ["n_alleles_kept", "n_codons", "n_codons_masked", "n_codons_used", "n_stops_tolerated",
             "n_stops_internal_alleles", "n_stops_internal_outgroups", "Pn", "Ps",
             "n_poly_codons_excluded", "Dn_2sp", "Ds_2sp", "Dn_BS", "Ds_BS",
-            "n_unpolarized_positions", "n_codons_ancestor_stop",
+            "n_unpolarized_positions", "n_codons_2sp_stop", "n_codons_ancestor_stop",
             "decomp_focal_N", "decomp_focal_S", "decomp_out1_N", "decomp_out1_S", "decomp_unpol"]
 # written only in paired mode (outgroup 1 = sample of another species, see process_gene)
 PAIRED_COUNTERS = ["n_codons_masked_paired", "n_poly_codons_excluded_paired", "n_positions_polymorphic_paired"]
@@ -268,7 +268,9 @@ def process_gene(alleles, out1, out2, flt, gene="", pop1=None, flt1=None):
 
         # ---- two-species divergence vs outgroup 1 (dNdSpiNpiS rule, corrected) ----
         t = "".join(a[p] if p in excl else b[p] for p in range(3))  # fixed differences only
-        if t != a and not is_stop(t):
+        if t != a and is_stop(t):
+            r["n_codons_2sp_stop"] += 1
+        elif t != a:
             n, s = classify_change(t, a)
             r["Dn_2sp"] += n
             r["Ds_2sp"] += s

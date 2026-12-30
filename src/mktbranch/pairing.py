@@ -12,13 +12,15 @@ Pairing of the alignments
            whole match, searched in the file name), for example "(HOG\\d+)".
   columns: the sequences present in both files other than the focal alleles (reference sequences of the
            species of the triplet) are used to match the columns. Identical columns (same length, no
-           base differing outside masked codons) are matched one to one; otherwise the ungapped
+           base differing outside masked codons, and at least half of the columns with a base
+           carrying a base in both versions) are matched one to one; otherwise the ungapped
            sequences of the two versions are aligned (exact matching blocks of at least MIN_BLOCK bases)
            and a column is matched only if all the shared sequences agree. A codon of the focal
            alignment is projected only if its three columns fall on one codon of the other alignment.
   A gene is analysed only if at least `pair_min_mapped` (default 0.9) of its codons are projected
   (codons that are gaps in all the shared sequences are not counted: they cannot be analysed);
-  otherwise it is rejected ("alignments not paired"). Best practice is to align the two species together, which gives
+  otherwise it is rejected ("alignments not paired"). If several files of the paired species have the
+  same key, the genes with that key are rejected ("ambiguous pair key"). Best practice is to align the two species together, which gives
   identical columns.
 """
 import re
@@ -28,6 +30,7 @@ from .codon import BASES, read_alignments
 from .core import prepare_alleles
 
 MIN_BLOCK = 12
+MIN_SHARED_BASES = 0.5  # 'identical': share of the columns with a base in both versions
 
 
 def shared_sequences(records, alleles, sep="|"):
@@ -43,9 +46,14 @@ def column_map(refs_a, refs_b):
     if not keys:
         return {}, "no shared sequence"
     la = len(refs_a[keys[0]])
-    if all(len(refs_a[k]) == len(refs_b[k]) for k in keys) and not any(
-            x != y and x in BASES and y in BASES for k in keys for x, y in zip(refs_a[k], refs_b[k])):
-        return {c: c for c in range(la)}, "identical"
+    if all(len(refs_a[k]) == len(refs_b[k]) for k in keys):
+        cols = [(x in BASES, y in BASES, x == y) for k in keys for x, y in zip(refs_a[k], refs_b[k])]
+        both = sum(1 for xa, yb, _ in cols if xa and yb)
+        either = sum(1 for xa, yb, _ in cols if xa or yb)
+        # no base differing, and bases mostly at the same columns: masked codons ('---' in one version
+        # only) are tolerated, a shifted alignment of the same length is not
+        if not any(xa and yb and not eq for xa, yb, eq in cols) and both >= MIN_SHARED_BASES * either:
+            return {c: c for c in range(la)}, "identical"
     votes = [dict() for _ in range(la)]
     for k in keys:
         ia = [c for c, x in enumerate(refs_a[k]) if x in BASES]
@@ -92,11 +100,15 @@ def load_population(sp, flt, split_roles):
     """Prepared alleles and shared sequences of every alignment of species `sp`, keyed by pair key.
     The pair key of a species is taken from its own `pair_key` (or the one of the focal species)."""
     rx = sp["pair_key"]
-    pop = {}
+    pop, seen = {}, set()
     for fname, records in read_alignments(sp["alignments"]):
         key = pair_key(fname, rx)
         if key is None:
             continue
+        if key in seen:  # two files of this species with the same key: the pairing is ambiguous
+            pop[key] = None
+            continue
+        seen.add(key)
         try:
             gid, alleles, _, _ = split_roles(records, sp, fname)
         except ValueError:
@@ -112,6 +124,8 @@ def paired_alleles(records, alleles, fname, pop, rx, min_mapped, sep="|"):
     info = dict(paired_gene=None, paired_columns=None, paired_codons_projected=None)
     if key is None or key not in pop:
         return None, info, "rejected: no paired alignment"
+    if pop[key] is None:
+        return None, info, "rejected: ambiguous pair key (several files of the paired species)"
     other = pop[key]
     info["paired_gene"] = other["gene_id"]
     shared = shared_sequences(records, alleles, sep)

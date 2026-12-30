@@ -9,6 +9,7 @@ import hashlib
 import json
 import platform
 import re
+import statistics
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -97,6 +98,8 @@ def paired_population(spname, sp, flt_base, all_species):
 
 
 def run_species(spname, sp, flt_base, out, sfs_mode, n_boot, all_species=None):
+    if not sp.get("outgroup1"):
+        raise SystemExit(f"[{spname}] outgroup1 is missing in the configuration (required)")
     flt = Filters(**{**flt_base, **sp.get("filters", {})})
     genes, sfs_pool, decomp = [], {}, {}
     pop = flt1 = None
@@ -149,7 +152,7 @@ def run_species(spname, sp, flt_base, out, sfs_mode, n_boot, all_species=None):
                             n_candidates_raw=sum(g[f"candidate_raw_{test}"] for g in ok),
                             n_candidates_BH=sum(g[f"candidate_BH_{test}"] for g in ok),
                             n_candidates_bonferroni=sum(g[f"candidate_bonferroni_{test}"] for g in ok),
-                            median_DoS=float(sorted(dos)[len(dos) // 2]) if dos else None,
+                            median_DoS=float(statistics.median(dos)) if dos else None,
                             n_genes_in_totals=len(defined),
                             total_Pn=sum(g[pnk] for g in defined), total_Ps=sum(g.get("Ps", 0) for g in defined),
                             total_Dn=sum(g.get(dk, 0) for g in defined), total_Ds=sum(g.get(sk, 0) for g in defined),

@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 from mktbranch.core import Filters, process_gene
-from mktbranch.pairing import column_map, project
+from mktbranch.pairing import column_map, load_population, paired_alleles, project
 
 PAD = "ATG"
 F = Filters(min_called_alleles=1, max_missing_site=1.0, tolerance_zone=0)
@@ -102,3 +102,24 @@ def test_unpaired_run_unchanged_on_the_example(tmp_path):
     main(["run", str(tmp_path / "config.yaml")])
     for name in ("genes_speltoides.tsv", "summary.tsv", "sfs_speltoides.tsv", "branch_decomposition_speltoides.tsv"):
         assert (tmp_path / "out" / name).read_text(encoding="utf-8") == (ex / "results" / name).read_text(encoding="utf-8"), name
+
+
+def test_column_map_same_length_but_shifted_is_not_identical():
+    """Gaps at other columns, same length, no base differing: the columns are shifted, not identical."""
+    a = "ACG" * 4 + "---" * 4 + "TTT" * 4
+    b = "---" * 4 + "ACG" * 4 + "TTT" * 4
+    _, how = column_map({"R": a}, {"R": b})
+    assert how == "realigned"
+
+
+def test_ambiguous_pair_key_is_rejected(tmp_path):
+    seq = "ATG" + "CTT" * 10
+    rec = f">g|ind1|Allele_1\n{seq}\n>g|ind2|Allele_1\n{seq}\n>R|ref\n{seq}\n"
+    for name in ("g1_HOG1.fasta", "g2_HOG1.fasta"):
+        (tmp_path / name).write_text(rec, encoding="utf-8")
+    from mktbranch.cli import split_roles
+    sp = {"alignments": str(tmp_path), "pair_key": "(HOG\\d+)", "ignore": ["R"]}
+    pop = load_population(sp, F, split_roles)
+    recs = [("g|ind1|Allele_1", seq), ("R|ref", seq)]
+    proj, _, err = paired_alleles(recs, recs[:1], "x_HOG1.fasta", pop, sp["pair_key"], 0.9)
+    assert proj is None and err.startswith("rejected: ambiguous pair key")
